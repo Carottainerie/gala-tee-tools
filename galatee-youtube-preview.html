@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Galatée · Simulateur de rendu YouTube</title>
+<style>
+  :root {
+    --bg: #f7f5f0;
+    --panel: #ffffff;
+    --ink: #1a1f2c;
+    --muted: #6b7280;
+    --line: #e6e3db;
+    --accent: #2a5d6e;
+    --accent-soft: #e8f0f2;
+    --warning: #c2410c;
+    --yt-text: #0f0f0f;
+    --yt-muted: #606060;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { padding: 32px 24px 64px; }
+  header { max-width: 1280px; margin: 0 auto 28px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .container { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 360px 1fr; gap: 28px; }
+  @media (max-width: 980px) { .container { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .panel h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 16px; }
+  .field { display: block; margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+  .field input, .field textarea, .field select {
+    width: 100%; padding: 8px 10px; font-size: 14px; font-family: inherit;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px; color: var(--ink);
+  }
+  .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .thumb-drop {
+    border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; cursor: pointer;
+    color: var(--muted); font-size: 13px; transition: background 0.15s, border-color 0.15s;
+  }
+  .thumb-drop:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .thumb-drop.has-image { padding: 0; border-style: solid; background: #000; }
+  .thumb-drop img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 9px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-tabs { display: inline-flex; background: #f1ede4; border-radius: 8px; padding: 3px; gap: 2px; margin-bottom: 16px; }
+  .btn-tabs button { background: transparent; border: 0; padding: 7px 14px; font-size: 13px; font-family: inherit; cursor: pointer; color: var(--muted); border-radius: 6px; }
+  .btn-tabs button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+  .help { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ------ YouTube preview ------ */
+  .stage { background: #ffffff; border-radius: 12px; padding: 24px; border: 1px solid var(--line); }
+  .stage-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 16px; }
+
+  .yt-grid { display: grid; gap: 24px 16px; font-family: "Roboto", "Inter", system-ui, sans-serif; }
+  .yt-grid.desktop { grid-template-columns: repeat(4, 1fr); }
+  .yt-grid.mobile { grid-template-columns: 1fr; max-width: 380px; margin: 0 auto; }
+  .yt-card .thumb-wrap { position: relative; aspect-ratio: 16/9; background: #ddd; border-radius: 12px; overflow: hidden; }
+  .yt-card .thumb-wrap img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .yt-card .placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #999; font-size: 12px; background: linear-gradient(135deg, #eee, #ddd); }
+  .yt-card .duration { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,0.85); color: #fff; font-size: 12px; font-weight: 500; padding: 2px 5px; border-radius: 4px; line-height: 1.2; }
+  .yt-card .meta { display: flex; gap: 12px; margin-top: 10px; }
+  .yt-card .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #5c8a98); flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: 14px; }
+  .yt-card .text { flex: 1; min-width: 0; }
+  .yt-card .title { color: var(--yt-text); font-size: 15px; font-weight: 500; line-height: 1.35; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-wrap: break-word; }
+  .yt-card .channel { color: var(--yt-muted); font-size: 13px; margin-top: 5px; }
+  .yt-card .stats { color: var(--yt-muted); font-size: 13px; }
+
+  /* Decoy cards (for context) */
+  .yt-card.decoy .thumb-wrap { background: linear-gradient(135deg, var(--c1, #9ca3af), var(--c2, #6b7280)); }
+  .yt-card.decoy .thumb-wrap .decoy-title { position: absolute; left: 8px; top: 8px; right: 8px; color: #fff; font-weight: 700; font-size: 14px; text-shadow: 0 1px 3px rgba(0,0,0,0.4); line-height: 1.2; }
+
+  .check-list { margin-top: 24px; padding: 16px; background: var(--accent-soft); border-radius: 10px; border-left: 3px solid var(--accent); }
+  .check-list h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 10px; color: var(--accent); }
+  .check-list ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--ink); }
+  .check-list li.ok::marker { color: #15803d; }
+  .check-list li.warn::marker { color: var(--warning); }
+
+  .footer-note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px; }
+  kbd { background: #f1ede4; border-radius: 4px; padding: 1px 5px; font-size: 11px; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⛵ Galatée · Simulateur de rendu YouTube</h1>
+  <p>Teste comment ta miniature et ton titre vont apparaître dans une grille YouTube, à côté de vidéos concurrentes.</p>
+</header>
+
+<div class="container">
+
+  <!-- ---------- INPUT PANEL ---------- -->
+  <div class="panel">
+    <h2>Ta vidéo</h2>
+
+    <div class="field">
+      <label>Miniature</label>
+      <div id="drop" class="thumb-drop">
+        <span id="drop-label">Glisse une image ici, ou clique pour choisir<br><small>(16:9 conseillé · 1280×720)</small></span>
+        <input type="file" id="file" accept="image/*" style="display:none">
+      </div>
+      <div class="help">Aucune image n'est uploadée — tout reste dans ton navigateur.</div>
+    </div>
+
+    <div class="field">
+      <label>Titre de la vidéo</label>
+      <textarea id="title" rows="2" maxlength="100" placeholder="Ex : On a vécu 1 mois sans frigo sur un voilier">On a vécu 1 mois sans frigo sur le bateau — voilà ce qui change</textarea>
+      <div class="help"><span id="title-count">0</span>/100 caractères · YouTube tronque autour de 60-70 sur mobile</div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Nom de chaîne</label>
+        <input type="text" id="channel" value="Galatée" />
+      </div>
+      <div class="field">
+        <label>Durée</label>
+        <input type="text" id="duration" value="11:24" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Vues</label>
+        <input type="text" id="views" value="3,4 k" />
+      </div>
+      <div class="field">
+        <label>Âge</label>
+        <input type="text" id="age" value="il y a 2 jours" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Contexte concurrence</label>
+      <select id="context">
+        <option value="voile">Niche voile / voilier</option>
+        <option value="lifestyle">Niche lifestyle voyage</option>
+        <option value="tech">Niche bricolage / DIY</option>
+        <option value="neutre">Vidéos neutres</option>
+      </select>
+      <div class="help">Détermine les vignettes "concurrentes" affichées autour de la tienne.</div>
+    </div>
+  </div>
+
+  <!-- ---------- STAGE ---------- -->
+  <div>
+    <div class="stage">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 4px;">
+        <h2 class="stage-title">Rendu dans la grille YouTube</h2>
+        <div class="btn-tabs">
+          <button data-view="desktop" class="active">Desktop</button>
+          <button data-view="mobile">Mobile</button>
+        </div>
+      </div>
+
+      <div id="grid" class="yt-grid desktop"></div>
+    </div>
+
+    <div class="check-list">
+      <h3>Diagnostic rapide</h3>
+      <ul id="diagnostic"></ul>
+    </div>
+
+    <p class="footer-note">Astuce — Compare avec et sans visage, change la couleur dominante, raccourcis le titre. <kbd>R</kbd> pour shuffle les concurrents.</p>
+  </div>
+
+</div>
+
+<script>
+// ---------- DECOY DATA (concurrents simulés) ----------
+const decoys = {
+  voile: [
+    { title: "TEMPÊTE INATTENDUE — On a failli y rester", channel: "Sailing Wind", views: "127 k", age: "il y a 1 sem", duration: "14:02", c1: "#0c4a6e", c2: "#075985" },
+    { title: "Notre nouveau bateau ! Tour complet", channel: "La Cabine", views: "48 k", age: "il y a 4 j", duration: "18:33", c1: "#a16207", c2: "#854d0e" },
+    { title: "Comment on gagne notre vie en voilier", channel: "Océan Libre", views: "215 k", age: "il y a 2 sem", duration: "12:11", c1: "#15803d", c2: "#166534" },
+    { title: "5 erreurs de débutant à éviter", channel: "Voile Facile", views: "89 k", age: "il y a 3 j", duration: "9:47", c1: "#b91c1c", c2: "#991b1b" },
+    { title: "On répare le moteur en pleine mer", channel: "Bord à Bord", views: "32 k", age: "il y a 6 j", duration: "16:21", c1: "#6b21a8", c2: "#581c87" },
+    { title: "Mouillage de rêve aux Baléares", channel: "Ondine", views: "78 k", age: "il y a 1 j", duration: "10:08", c1: "#0e7490", c2: "#155e75" },
+    { title: "Notre budget mensuel à bord en 2026", channel: "Skippers", views: "156 k", age: "il y a 2 sem", duration: "13:55", c1: "#be185d", c2: "#9d174d" }
+  ],
+  lifestyle: [
+    { title: "On a tout quitté pour vivre en van", channel: "Slow Life", views: "203 k", age: "il y a 5 j", duration: "12:30", c1: "#a16207", c2: "#854d0e" },
+    { title: "Une semaine dans notre vie minimaliste", channel: "Routines", views: "67 k", age: "il y a 3 j", duration: "8:14", c1: "#16a34a", c2: "#15803d" },
+    { title: "Notre routine matinale à 5h du matin", channel: "Morning", views: "412 k", age: "il y a 1 sem", duration: "9:01", c1: "#0891b2", c2: "#0e7490" },
+    { title: "Ce qu'on mange en 1 semaine", channel: "Cuisine Slow", views: "88 k", age: "il y a 4 j", duration: "14:22", c1: "#b91c1c", c2: "#991b1b" },
+    { title: "Vivre avec 200€/mois — possible ?", channel: "Frugal Life", views: "521 k", age: "il y a 2 sem", duration: "16:48", c1: "#7c3aed", c2: "#6d28d9" }
+  ],
+  tech: [
+    { title: "J'ai construit ma maison en 30 jours", channel: "Maker", views: "1,2 M", age: "il y a 1 sem", duration: "22:14", c1: "#a16207", c2: "#78350f" },
+    { title: "Le tuto qui change tout (électricité)", channel: "Bricolo", views: "98 k", age: "il y a 3 j", duration: "11:42", c1: "#dc2626", c2: "#b91c1c" },
+    { title: "5 outils que tout bricoleur devrait avoir", channel: "Atelier", views: "324 k", age: "il y a 5 j", duration: "9:33", c1: "#0891b2", c2: "#0e7490" },
+    { title: "Réparer une pompe en 10 minutes", channel: "Fix It", views: "44 k", age: "il y a 1 j", duration: "10:50", c1: "#15803d", c2: "#166534" }
+  ],
+  neutre: [
+    { title: "Vlog #42 — Une journée ordinaire", channel: "Quotidien", views: "12 k", age: "il y a 2 j", duration: "13:11", c1: "#64748b", c2: "#475569" },
+    { title: "Mes pensées sur la vie en 2026", channel: "Café Talks", views: "8,9 k", age: "il y a 4 j", duration: "17:25", c1: "#737373", c2: "#525252" },
+    { title: "Petit update de la semaine", channel: "Vie Simple", views: "5,4 k", age: "il y a 1 sem", duration: "9:18", c1: "#71717a", c2: "#52525b" }
+  ]
+};
+
+// ---------- STATE ----------
+const state = {
+  view: "desktop",
+  thumb: null,
+  title: document.getElementById('title').value,
+  channel: "Galatée",
+  duration: "11:24",
+  views: "3,4 k",
+  age: "il y a 2 jours",
+  context: "voile",
+  shuffleSeed: 0
+};
+
+// ---------- ELEMENTS ----------
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const dropLabel = document.getElementById('drop-label');
+const titleInput = document.getElementById('title');
+const titleCount = document.getElementById('title-count');
+const channelInput = document.getElementById('channel');
+const durationInput = document.getElementById('duration');
+const viewsInput = document.getElementById('views');
+const ageInput = document.getElementById('age');
+const contextInput = document.getElementById('context');
+const grid = document.getElementById('grid');
+const diagnostic = document.getElementById('diagnostic');
+
+// ---------- THUMBNAIL UPLOAD ----------
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.style.background = '#e8f0f2'; });
+drop.addEventListener('dragleave', () => { drop.style.background = ''; });
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.style.background = ''; if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', (e) => { if (e.target.files[0]) loadImage(e.target.files[0]); });
+
+function loadImage(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.thumb = e.target.result;
+    drop.classList.add('has-image');
+    drop.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = state.thumb;
+    drop.appendChild(img);
+    render();
+  };
+  reader.readAsDataURL(file);
+}
+
+// ---------- INPUTS ----------
+titleInput.addEventListener('input', () => { state.title = titleInput.value; titleCount.textContent = titleInput.value.length; render(); });
+channelInput.addEventListener('input', () => { state.channel = channelInput.value; render(); });
+durationInput.addEventListener('input', () => { state.duration = durationInput.value; render(); });
+viewsInput.addEventListener('input', () => { state.views = viewsInput.value; render(); });
+ageInput.addEventListener('input', () => { state.age = ageInput.value; render(); });
+contextInput.addEventListener('change', () => { state.context = contextInput.value; render(); });
+
+document.querySelectorAll('.btn-tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn-tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.view = btn.dataset.view;
+    render();
+  });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'r' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    state.shuffleSeed = Math.random();
+    render();
+  }
+});
+
+// ---------- RENDER ----------
+function shuffle(arr, seed) {
+  const a = [...arr];
+  let m = a.length, t, i;
+  let s = seed * 9999;
+  while (m) { s = (s * 9301 + 49297) % 233280; i = Math.floor((s / 233280) * m--); t = a[m]; a[m] = a[i]; a[i] = t; }
+  return a;
+}
+
+function initials(name) {
+  return name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+}
+
+function buildCard(data, isMine) {
+  const card = document.createElement('div');
+  card.className = 'yt-card' + (isMine ? '' : ' decoy');
+  const c1 = data.c1 || '#9ca3af';
+  const c2 = data.c2 || '#6b7280';
+  card.innerHTML = `
+    <div class="thumb-wrap" style="${isMine ? '' : `--c1:${c1}; --c2:${c2};`}">
+      ${isMine && state.thumb
+        ? `<img src="${state.thumb}" alt="miniature">`
+        : isMine
+          ? `<div class="placeholder">Glisse ta miniature à gauche →</div>`
+          : `<div class="decoy-title">${data.title}</div>`}
+      <div class="duration">${data.duration}</div>
+    </div>
+    <div class="meta">
+      <div class="avatar" style="${isMine ? '' : `background: linear-gradient(135deg, ${c1}, ${c2});`}">${initials(data.channel)}</div>
+      <div class="text">
+        <p class="title" style="${isMine ? 'font-weight:600;' : ''}">${data.title}</p>
+        <div class="channel">${data.channel}${isMine ? ' ✓' : ''}</div>
+        <div class="stats">${data.views} vues · ${data.age}</div>
+      </div>
+    </div>
+  `;
+  return card;
+}
+
+function render() {
+  grid.className = 'yt-grid ' + state.view;
+  grid.innerHTML = '';
+
+  const myCard = {
+    title: state.title || "(Titre manquant)",
+    channel: state.channel || "Chaîne",
+    views: state.views,
+    age: state.age,
+    duration: state.duration
+  };
+
+  const pool = decoys[state.context] || decoys.voile;
+  const decoyList = shuffle(pool, state.shuffleSeed || 0.42);
+  const count = state.view === 'desktop' ? 8 : 4;
+  const myPosition = state.view === 'desktop' ? 4 : 1;
+
+  for (let i = 0; i < count; i++) {
+    if (i === myPosition) {
+      grid.appendChild(buildCard(myCard, true));
+    } else {
+      const d = decoyList[i % decoyList.length];
+      grid.appendChild(buildCard(d, false));
+    }
+  }
+
+  runDiagnostic();
+}
+
+// ---------- DIAGNOSTIC ----------
+function runDiagnostic() {
+  const checks = [];
+  const t = state.title || "";
+
+  if (t.length === 0) checks.push({ status: 'warn', text: "Titre vide — l'algo ne saura pas indexer." });
+  else if (t.length > 70) checks.push({ status: 'warn', text: `Titre long (${t.length} car.) — sera tronqué sur mobile autour de 60-70.` });
+  else if (t.length < 25) checks.push({ status: 'warn', text: `Titre très court (${t.length} car.) — manque souvent de mots-clés SEO.` });
+  else checks.push({ status: 'ok', text: `Longueur du titre OK (${t.length} car.).` });
+
+  const hasNumber = /\d/.test(t);
+  if (hasNumber) checks.push({ status: 'ok', text: "Contient un chiffre — accroche visuelle dans la grille." });
+  else checks.push({ status: 'warn', text: "Pas de chiffre — testez une version avec (« 5 », « 1 mois », « 2026 »…)." });
+
+  const hasEmotion = /([!?]|incroyable|jamais|enfin|secret|surprise|panique|catastrophe|génial|magique|fou)/i.test(t);
+  if (hasEmotion) checks.push({ status: 'ok', text: "Marqueur émotionnel ou de curiosité détecté." });
+  else checks.push({ status: 'warn', text: "Aucun marqueur émotionnel — le titre peut sembler plat." });
+
+  const allCaps = t.split(/\s+/).filter(w => w.length > 2 && w === w.toUpperCase()).length;
+  if (allCaps > 2) checks.push({ status: 'warn', text: `${allCaps} mots en MAJUSCULES — fait clickbait si > 2.` });
+
+  if (!state.thumb) checks.push({ status: 'warn', text: "Miniature manquante — c'est elle qui fait 80% du CTR." });
+  else checks.push({ status: 'ok', text: "Miniature chargée — vérifie qu'elle reste lisible en petit (mobile)." });
+
+  diagnostic.innerHTML = checks.map(c => `<li class="${c.status}">${c.text}</li>`).join('');
+}
+
+// init
+titleCount.textContent = titleInput.value.length;
+render();
+</script>
+
+</body>
+</html>

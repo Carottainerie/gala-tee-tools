@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Galatée · Analyseur de script</title>
+<style>
+  :root {
+    --bg: #f7f5f0;
+    --panel: #ffffff;
+    --ink: #1a1f2c;
+    --muted: #6b7280;
+    --line: #e6e3db;
+    --accent: #2a5d6e;
+    --accent-soft: #e8f0f2;
+    --warning: #c2410c;
+    --warning-soft: #fff1ec;
+    --success: #15803d;
+    --success-soft: #ecfdf3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { padding: 32px 24px 64px; }
+  header { max-width: 1280px; margin: 0 auto 28px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .container { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; }
+  @media (max-width: 1000px) { .container { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .panel h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 16px; display: flex; align-items: center; justify-content: space-between; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; }
+  .toolbar select, .toolbar button { background: #f1ede4; border: 0; padding: 6px 10px; border-radius: 6px; font-family: inherit; font-size: 12px; color: var(--ink); cursor: pointer; }
+  .toolbar select { padding: 6px 8px; }
+  .toolbar button:hover { background: var(--accent-soft); color: var(--accent); }
+
+  /* ---------- SCRIPT EDITOR ---------- */
+  #script {
+    width: 100%; min-height: 520px; padding: 14px; font-size: 15px; line-height: 1.65; font-family: "Inter", system-ui, sans-serif;
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); resize: vertical;
+  }
+  #script:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+  .quickstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+  .stat { background: var(--accent-soft); padding: 12px; border-radius: 10px; text-align: center; }
+  .stat .num { font-size: 22px; font-weight: 600; color: var(--accent); display: block; }
+  .stat .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 2px; }
+
+  /* ---------- ANALYSIS PANEL ---------- */
+  .block { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .block h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 12px; }
+  .score-bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .score-bar > div { height: 100%; background: var(--accent); transition: width 0.3s; }
+  .score-bar.warn > div { background: var(--warning); }
+  .score-bar.good > div { background: var(--success); }
+  .score-line { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; }
+  .score-line .label { font-weight: 500; }
+  .score-line .value { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  .check { padding: 8px 0; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; border-top: 1px solid var(--line); }
+  .check:first-child { border-top: 0; padding-top: 0; }
+  .check .ico { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+  .check.ok .ico { background: var(--success-soft); color: var(--success); }
+  .check.warn .ico { background: var(--warning-soft); color: var(--warning); }
+  .check.info .ico { background: var(--accent-soft); color: var(--accent); }
+
+  .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tag { background: var(--warning-soft); color: var(--warning); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tag.neutral { background: var(--accent-soft); color: var(--accent); }
+  .tag.good { background: var(--success-soft); color: var(--success); }
+
+  .hook-preview { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 12px 14px; border-radius: 0 8px 8px 0; font-style: italic; font-size: 13px; line-height: 1.5; color: var(--ink); max-height: 80px; overflow: hidden; position: relative; }
+  .hook-preview::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 30px; background: linear-gradient(transparent, var(--accent-soft)); }
+
+  .footer-note { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📝 Galatée · Analyseur de script</h1>
+  <p>Colle ton script ci-dessous. L'analyse se met à jour en temps réel — durée, mots de remplissage, force du hook, lisibilité orale.</p>
+</header>
+
+<div class="container">
+
+  <!-- ---------- LEFT: EDITOR ---------- -->
+  <div class="panel">
+    <h2>
+      Script
+      <div class="toolbar">
+        <label style="font-size:12px; color: var(--muted);">Format :
+          <select id="format">
+            <option value="long">Long (8-15 min)</option>
+            <option value="short">Short (15-60s)</option>
+          </select>
+        </label>
+        <button id="sample">Exemple</button>
+        <button id="clear">Effacer</button>
+      </div>
+    </h2>
+
+    <textarea id="script" placeholder="Colle ton script ici…&#10;&#10;Astuce : écris ta voix-off comme tu la dirais à l'oral. L'outil compte les mots, repère les phrases trop longues, traque les « euh », « du coup », « en fait », et juge la force de ton hook (50 premiers mots)."></textarea>
+
+    <div class="quickstats">
+      <div class="stat"><span class="num" id="qs-words">0</span><div class="lbl">mots</div></div>
+      <div class="stat"><span class="num" id="qs-time">0:00</span><div class="lbl">durée parlée</div></div>
+      <div class="stat"><span class="num" id="qs-sentences">0</span><div class="lbl">phrases</div></div>
+      <div class="stat"><span class="num" id="qs-questions">0</span><div class="lbl">questions</div></div>
+    </div>
+  </div>
+
+  <!-- ---------- RIGHT: ANALYSIS ---------- -->
+  <div>
+
+    <div class="block">
+      <h3>🎯 Force du hook (50 premiers mots)</h3>
+      <div class="hook-preview" id="hook-preview">Ton hook apparaîtra ici…</div>
+      <div style="margin-top: 14px;" id="hook-checks"></div>
+    </div>
+
+    <div class="block">
+      <h3>⏱️ Durée & rythme</h3>
+      <div id="duration-block"></div>
+    </div>
+
+    <div class="block">
+      <h3>🗑️ Mots de remplissage</h3>
+      <div id="fillers-block"></div>
+    </div>
+
+    <div class="block">
+      <h3>📏 Lisibilité orale</h3>
+      <div id="readability-block"></div>
+    </div>
+
+    <div class="block">
+      <h3>📢 Call-to-action</h3>
+      <div id="cta-block"></div>
+    </div>
+
+  </div>
+</div>
+
+<p class="footer-note">100% offline — aucune donnée n'est envoyée nulle part.</p>
+
+<script>
+// ---------- CONFIG ----------
+// French speech rate (read aloud, natural pace): ~145 wpm. Faster for vlog: ~160.
+const WPM = 150;
+
+const FILLER_WORDS = [
+  // Hesitation
+  "euh", "heu", "hum", "hmm",
+  // Padding / verbal tics
+  "alors", "donc", "voilà", "voila", "bon", "ben", "bah", "eh bien",
+  "en fait", "du coup", "tu vois", "tu sais", "vous voyez", "vous savez",
+  "genre", "style", "quoi", "comme ça",
+  "écoute", "écoutez", "regarde", "regardez",
+  "comment dire", "je veux dire",
+  // Connectors overused
+  "et puis", "puis", "et donc", "et voilà",
+  // Filler intensifiers (often empty)
+  "vraiment", "complètement", "carrément", "grave"
+];
+
+const CTA_PATTERNS = [
+  { re: /\babonne[zt]?-?\s?(toi|vous|nous|moi)?\b/i, label: "demande d'abonnement" },
+  { re: /\b(like|j'aime|pouce|pouces?\s?bleus?)\b/i, label: "demande de like" },
+  { re: /\bcommen?tair?es?\b/i, label: "appel aux commentaires" },
+  { re: /\bpartage(z|r)?\b/i, label: "demande de partage" },
+  { re: /\b(en\s)?description\b/i, label: "renvoi en description" },
+  { re: /\blien\b/i, label: "mention de lien" },
+  { re: /\b(notification|cloche)\b/i, label: "rappel notifications" },
+  { re: /\b(prochaine?\s)?(vidéo|épisode)\b/i, label: "teaser prochaine vidéo" }
+];
+
+const ACTION_VERBS = ["regarde","imagine","écoute","essaie","attends","arrête","viens","tente","ouvre","oublie","retiens","note","clique"];
+const EMOTION_WORDS = ["jamais","incroyable","secret","fou","folle","catastrophe","disaster","mort","mortel","panique","peur","surprise","choc","enfin","révélation","révèle","prouvé","preuve","danger","échec","réussir","réussite","gagner","perdre","perdu","seul","seule","vrai","vérité"];
+
+const SAMPLES = {
+  long: `Il est 5 heures du matin. Le bateau tangue. Et on a 12 heures de mer devant nous.
+
+Aujourd'hui, on va vous montrer ce qu'on n'avait absolument pas anticipé pour notre première grande navigation — et croyez-nous, on en a appris en une seule traversée plus qu'en six mois de préparation.
+
+Donc voilà, en fait, il y a six mois on était encore dans nos boulots respectifs. Et puis on a tout plaqué pour vivre sur un voilier. Du coup, on a passé l'hiver à préparer Galatée — c'est le nom du bateau — et on s'est dit qu'on était prêts.
+
+Eh ben on s'est trompés.
+
+Première chose qu'on n'avait pas comprise : le sommeil. Tu vois, sur un bateau en nav, tu dors par tranches de 3 heures, parfois moins. Et ça, ça change tout. Au bout de 36 heures, ton cerveau ne fonctionne plus pareil. Tu prends des décisions qui te semblent évidentes mais qui sont en fait complètement absurdes.
+
+Deuxième surprise — la météo. On avait checké tous les modèles, GFS, Arome, le Predictwind, tout. Et quand même, à mi-parcours, on s'est pris une saute de vent qu'aucun modèle n'avait vu venir.
+
+Abonnez-vous pour suivre la suite de l'aventure, et dis-nous en commentaire ce qui t'a le plus surpris.`,
+  short: `Tu crois qu'on a une vie de rêve sur un voilier ? Regarde ça.
+
+Cette nuit, on a dormi 4 heures, à tour de rôle, par 25 nœuds de vent. Demain matin on arrive. Et on recommence la semaine prochaine.
+
+C'est ça, la vraie vie de bord — et franchement, on ne changerait pour rien au monde.
+
+Abonne-toi pour la suite.`
+};
+
+// ---------- ELEMENTS ----------
+const $script = document.getElementById('script');
+const $format = document.getElementById('format');
+const $sample = document.getElementById('sample');
+const $clear = document.getElementById('clear');
+const $qsW = document.getElementById('qs-words');
+const $qsT = document.getElementById('qs-time');
+const $qsS = document.getElementById('qs-sentences');
+const $qsQ = document.getElementById('qs-questions');
+const $hookPrev = document.getElementById('hook-preview');
+const $hookChecks = document.getElementById('hook-checks');
+const $duration = document.getElementById('duration-block');
+const $fillers = document.getElementById('fillers-block');
+const $readability = document.getElementById('readability-block');
+const $cta = document.getElementById('cta-block');
+
+// ---------- LISTENERS ----------
+$script.addEventListener('input', analyze);
+$format.addEventListener('change', analyze);
+$sample.addEventListener('click', () => { $script.value = SAMPLES[$format.value]; analyze(); });
+$clear.addEventListener('click', () => { $script.value = ''; analyze(); });
+
+// ---------- ANALYSIS ----------
+function analyze() {
+  const text = $script.value;
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+
+  // Sentences split (rough): . ! ? followed by space or end
+  const sentenceParts = text.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+  const sentenceCount = sentenceParts.length;
+  const questionCount = (text.match(/\?/g) || []).length;
+
+  // Time
+  const minutes = wordCount / WPM;
+  const totalSeconds = Math.round(minutes * 60);
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  const timeStr = `${m}:${String(s).padStart(2, '0')}`;
+
+  $qsW.textContent = wordCount;
+  $qsT.textContent = timeStr;
+  $qsS.textContent = sentenceCount;
+  $qsQ.textContent = questionCount;
+
+  // ----- HOOK (first 50 words) -----
+  const hook = words.slice(0, 50).join(' ');
+  $hookPrev.textContent = hook || "Ton hook apparaîtra ici…";
+
+  const hookChecks = [];
+  if (wordCount === 0) {
+    hookChecks.push({ status: 'info', text: "Écris ton script pour analyser le hook." });
+  } else {
+    const hookLower = hook.toLowerCase();
+    const hasQuestion = hook.includes('?');
+    const hasNumber = /\d/.test(hook);
+    const hasAction = ACTION_VERBS.some(v => new RegExp("\\b" + v + "\\w*", 'i').test(hookLower));
+    const hasEmotion = EMOTION_WORDS.some(v => new RegExp("\\b" + v + "\\w*", 'i').test(hookLower));
+    const firstSent = sentenceParts[0] || '';
+    const firstSentWords = firstSent.split(/\s+/).filter(Boolean).length;
+
+    hookChecks.push({ status: hasQuestion ? 'ok' : 'warn', text: hasQuestion ? "Contient une question — crée de la curiosité immédiate." : "Pas de question dans le hook — testez d'en ajouter une." });
+    hookChecks.push({ status: hasNumber ? 'ok' : 'warn', text: hasNumber ? "Contient un chiffre — ancre concrète." : "Pas de chiffre — un nombre dans les 10 premiers mots aide à accrocher." });
+    hookChecks.push({ status: hasAction ? 'ok' : 'warn', text: hasAction ? "Verbe d'action présent." : "Aucun verbe d'action direct (« regarde », « imagine », « attends »…)." });
+    hookChecks.push({ status: hasEmotion ? 'ok' : 'warn', text: hasEmotion ? "Mot émotionnel détecté." : "Manque de charge émotionnelle ou de tension." });
+    hookChecks.push({ status: firstSentWords <= 12 ? 'ok' : 'warn', text: firstSentWords <= 12 ? `Première phrase courte (${firstSentWords} mots) — bien.` : `Première phrase longue (${firstSentWords} mots) — à raccourcir pour un hook plus percutant.` });
+  }
+  $hookChecks.innerHTML = hookChecks.map(renderCheck).join('');
+
+  // ----- DURATION -----
+  const fmt = $format.value;
+  const targetMin = fmt === 'long' ? 8 : 0.25;
+  const targetMax = fmt === 'long' ? 15 : 1;
+  const targetLabel = fmt === 'long' ? "8-15 min" : "15-60s";
+  let durStatus = 'info', durMsg = '';
+  if (wordCount === 0) { durStatus = 'info'; durMsg = "Aucun script pour estimer la durée."; }
+  else if (minutes < targetMin) { durStatus = 'warn'; durMsg = `Trop court pour un ${fmt === 'long' ? 'format long' : 'short bien rythmé'} (${timeStr} vs ${targetLabel}).`; }
+  else if (minutes > targetMax) { durStatus = 'warn'; durMsg = `Trop long — l'audience décroche (${timeStr} vs ${targetLabel}).`; }
+  else { durStatus = 'ok'; durMsg = `Durée dans la cible (${timeStr}, cible : ${targetLabel}).`; }
+
+  $duration.innerHTML = `
+    <div class="score-line"><span class="label">Durée estimée à voix haute</span><span class="value">${timeStr}</span></div>
+    <div class="score-bar ${durStatus === 'ok' ? 'good' : (durStatus === 'warn' ? 'warn' : '')}"><div style="width: ${Math.min(100, (minutes / targetMax) * 100)}%"></div></div>
+    <div style="margin-top: 12px;">${renderCheck({ status: durStatus, text: durMsg })}</div>
+    <div class="check info"><div class="ico">i</div><div>Base : ${WPM} mots/min (rythme français naturel). Compte +10-15% si tu fais beaucoup de pauses.</div></div>
+  `;
+
+  // ----- FILLER WORDS -----
+  const fillerCounts = {};
+  let totalFillers = 0;
+  FILLER_WORDS.forEach(f => {
+    // Use word boundary + accent-tolerant
+    const escaped = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp("(?:^|[^a-zA-Zàâäçéèêëîïôöùûüÿ'])" + escaped + "(?=[^a-zA-Zàâäçéèêëîïôöùûüÿ']|$)", 'gi');
+    const matches = text.match(regex);
+    if (matches) {
+      fillerCounts[f] = matches.length;
+      totalFillers += matches.length;
+    }
+  });
+
+  const fillerRatio = wordCount > 0 ? (totalFillers / wordCount * 100) : 0;
+  let fillerStatus = 'ok';
+  let fillerMsg = '';
+  if (wordCount === 0) { fillerStatus = 'info'; fillerMsg = "Pas encore de texte à analyser."; }
+  else if (fillerRatio > 4) { fillerStatus = 'warn'; fillerMsg = `${totalFillers} mots de remplissage (${fillerRatio.toFixed(1)}% du texte) — c'est beaucoup pour un script écrit.`; }
+  else if (fillerRatio > 2) { fillerStatus = 'info'; fillerMsg = `${totalFillers} mots de remplissage (${fillerRatio.toFixed(1)}%) — encore acceptable mais traque-les au montage.`; }
+  else { fillerStatus = 'ok'; fillerMsg = `${totalFillers} mots de remplissage (${fillerRatio.toFixed(1)}%) — propre.`; }
+
+  let fillerHtml = renderCheck({ status: fillerStatus, text: fillerMsg });
+  if (totalFillers > 0) {
+    const top = Object.entries(fillerCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    fillerHtml += `<div class="tag-list">${top.map(([w, n]) => `<span class="tag">« ${w} » × ${n}</span>`).join('')}</div>`;
+  }
+  $fillers.innerHTML = fillerHtml;
+
+  // ----- READABILITY -----
+  const avgSentLen = sentenceCount ? wordCount / sentenceCount : 0;
+  const longSentences = sentenceParts.filter(s => s.split(/\s+/).filter(Boolean).length > 25).length;
+  const veryLongSentences = sentenceParts.filter(s => s.split(/\s+/).filter(Boolean).length > 40).length;
+
+  let readChecks = [];
+  if (wordCount === 0) {
+    readChecks.push({ status: 'info', text: "Pas encore de texte." });
+  } else {
+    readChecks.push({ status: avgSentLen <= 18 ? 'ok' : 'warn', text: `Longueur moyenne de phrase : ${avgSentLen.toFixed(1)} mots ${avgSentLen <= 18 ? '— bien pour l\'oral.' : '— trop long pour l\'oral, vise 12-18.'}` });
+    if (longSentences > 0) readChecks.push({ status: 'warn', text: `${longSentences} phrase(s) > 25 mots — risque de perte d'attention.` });
+    if (veryLongSentences > 0) readChecks.push({ status: 'warn', text: `${veryLongSentences} phrase(s) > 40 mots — à couper impérativement.` });
+    if (questionCount === 0 && fmt === 'long') readChecks.push({ status: 'info', text: "Aucune question dans le script — les questions ramènent l'attention au milieu d'une vidéo longue." });
+    if (longSentences === 0 && avgSentLen <= 18 && wordCount > 50) readChecks.push({ status: 'ok', text: "Rythme oral propre — phrases courtes, naturel." });
+  }
+  $readability.innerHTML = readChecks.map(renderCheck).join('');
+
+  // ----- CTA -----
+  const ctaFound = CTA_PATTERNS.filter(p => p.re.test(text));
+  let ctaHtml = '';
+  if (wordCount === 0) {
+    ctaHtml = renderCheck({ status: 'info', text: "Pas encore de texte." });
+  } else if (ctaFound.length === 0) {
+    ctaHtml = renderCheck({ status: 'warn', text: "Aucun call-to-action détecté — rappelle au moins une fois (abonnement, commentaire, partage…)." });
+  } else {
+    ctaHtml = renderCheck({ status: 'ok', text: `${ctaFound.length} CTA détecté(s).` });
+    ctaHtml += `<div class="tag-list">${ctaFound.map(c => `<span class="tag good">${c.label}</span>`).join('')}</div>`;
+    if (ctaFound.length > 3) {
+      ctaHtml += renderCheck({ status: 'warn', text: "Beaucoup de CTA — un trop-plein fait fuir, garde 1-2 max placés stratégiquement." });
+    }
+  }
+  $cta.innerHTML = ctaHtml;
+}
+
+function renderCheck({ status, text }) {
+  const ico = status === 'ok' ? '✓' : status === 'warn' ? '!' : 'i';
+  return `<div class="check ${status}"><div class="ico">${ico}</div><div>${text}</div></div>`;
+}
+
+// ---------- INIT ----------
+analyze();
+</script>
+
+</body>
+</html>
